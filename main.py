@@ -1,65 +1,45 @@
-import re
-from typing import List
+# qwen3:1.7b
+
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field
-from langchain.agents import create_agent
-from langchain_core.messages import HumanMessage
+from langchain.chat_models import init_chat_model
 from langchain_ollama import ChatOllama
-from langchain_tavily import TavilySearch
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain.tools import tool
+from langsmith import traceable
 
-# from utils.tools import search
-
-load_dotenv(override=True)
-
-
-def strip_think(text: str) -> str:
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+MAX_ITERATIONS = 10
+MODEL = "qwen3:1.7b"
 
 
-def last_ai_text(state) -> str:
-    # Walk backwards and return the last AI message that has real text after stripping
-    for m in reversed(state["messages"]):
-        content = getattr(m, "content", "")
-        if isinstance(content, str):
-            cleaned = strip_think(content)
-            if cleaned:
-                return cleaned
-    return ""
+# Tools
+@tool
+def get_product_price(product: str) -> float:
+    """Look up for the price of a product in catalog"""
+    print(f"  >> Executing get_product_price(product='{product}')")
+    prices = {"laptop": 1299.99, "headphones": 149.95, "keyboard": 89.50}
+    return prices.get(product, 0)
 
 
-class Source(BaseModel):
-    """Schema for a source used by the agent"""
-
-    url: str = Field(description="The URL of the Source")
-
-
-class AgentResponse(BaseModel):
-    """Schema for agent response"""
-
-    answer: str = Field(description="The agent's answer to the query")
-    sources: List[Source] = Field(
-        default_factory=list, description="The list of sources used in answer"
-    )
+@tool
+def apply_discont(price: float, tier: str) -> float:
+    """Apply a discount tier to a price and return the final price.
+    Tiers: bronze, silver, gold.
+    """
+    print(f"  >> Executing apply_discont(price='{price}', tier='{tier}')")
+    discount_percentages = {"bronze": 5, "silver": 10, "gold": 15}
+    discount = discount_percentages.get(tier, 0)
+    return round(price * (1 - discount / 100), 2)
 
 
-llm = ChatOllama(temperature=0, model="qwen3:0.6b")
-
-tools = [TavilySearch()]
-
-agent = create_agent(model=llm, tools=tools, response_format=AgentResponse)
+# Agent Loop
 
 
-def main():
-    result = agent.invoke({"messages": [HumanMessage(content="What is the average yearly salary of an LLM Engineer in the US?")]}, config={"recursion_limit": 4})
-
-    structured = result.get("structured_response")
-
-    if structured:
-        print(structured.model_dump_json(indent=2))
-    else:
-        # fallback: print text-only
-        print(last_ai_text(result))
+@traceable(name="LangChain Agent Loop")
+def run_agent(question: str):
+    pass
 
 
 if __name__ == "__main__":
-    main()
+    print("Agent Hello World (.bind_tools)!")
+    print()
+    result = run_agent("What is the price of a laptop after applying gold discount?")
